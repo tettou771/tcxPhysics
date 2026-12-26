@@ -1150,6 +1150,12 @@ PhysicsJoint PhysicsWorld::addGearJoint(const PhysicsJoint& hingeA, const Physic
         }
         // The wheels are the moving sides (body B) of each hinge.
         uint32_t wheelA = ra->bodyB, wheelB = rb->bodyB;
+        // Read the hinge axes BEFORE the multi-lock below: axisWorld() locks the
+        // hinges' base bodies for reading, and a base body that shares a body-mutex
+        // bucket with a wheel would self-deadlock (the page froze on web, where
+        // there are only a few buckets).
+        JPH::Vec3 axisA = impl_->axisWorld(*ra);
+        JPH::Vec3 axisB = impl_->axisWorld(*rb);
         const JPH::BodyLockInterface& lockIf = impl_->physicsSystem.GetBodyLockInterface();
         // One multi-lock — two separate BodyLockWrite self-deadlock when the IDs
         // share a body-mutex bucket (see addJointInternal).
@@ -1161,8 +1167,8 @@ PhysicsJoint PhysicsWorld::addGearJoint(const PhysicsJoint& hingeA, const Physic
 
         JPH::GearConstraintSettings s;
         s.mSpace      = JPH::EConstraintSpace::WorldSpace;
-        s.mHingeAxis1 = impl_->axisWorld(*ra);
-        s.mHingeAxis2 = impl_->axisWorld(*rb);
+        s.mHingeAxis1 = axisA;
+        s.mHingeAxis2 = axisB;
         s.mRatio      = ratio;
         auto* c = static_cast<JPH::GearConstraint*>(s.Create(*bodyWheelA, *bodyWheelB));
         // Knowing the hinges lets Jolt correct angular drift between the wheels.
@@ -1197,6 +1203,10 @@ PhysicsJoint PhysicsWorld::addRackAndPinionJoint(const PhysicsJoint& pinionHinge
             return PhysicsJoint();
         }
         uint32_t pinion = rp->bodyB, rack = rr->bodyB;   // the moving sides
+        // Read the axes BEFORE the multi-lock below (see addGearJoint): axisWorld()
+        // takes its own body lock and would self-deadlock on a shared bucket.
+        JPH::Vec3 hingeAxis  = impl_->axisWorld(*rp);
+        JPH::Vec3 sliderAxis = impl_->axisWorld(*rr);
         const JPH::BodyLockInterface& lockIf = impl_->physicsSystem.GetBodyLockInterface();
         // One multi-lock — two separate BodyLockWrite self-deadlock when the IDs
         // share a body-mutex bucket (see addJointInternal).
@@ -1208,8 +1218,8 @@ PhysicsJoint PhysicsWorld::addRackAndPinionJoint(const PhysicsJoint& pinionHinge
 
         JPH::RackAndPinionConstraintSettings s;
         s.mSpace      = JPH::EConstraintSpace::WorldSpace;
-        s.mHingeAxis  = impl_->axisWorld(*rp);
-        s.mSliderAxis = impl_->axisWorld(*rr);
+        s.mHingeAxis  = hingeAxis;
+        s.mSliderAxis = sliderAxis;
         s.mRatio      = ratio;
         auto* c = static_cast<JPH::RackAndPinionConstraint*>(s.Create(*bodyPinion, *bodyRack));
         c->SetConstraints(rp->constraint.GetPtr(), rr->constraint.GetPtr());
