@@ -53,3 +53,13 @@ target_include_directories(${ADDON_NAME} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 # that consume tcxPhysics never see Jolt's headers or its ABI-defines.
 target_link_libraries(${ADDON_NAME} PUBLIC TrussC)
 target_link_libraries(${ADDON_NAME} PRIVATE Jolt)
+
+# Emscripten: raise the wasm stack. The default (64 KB) is far too small for
+# Jolt: the single-threaded job system runs each job inline on the caller's
+# stack, so PhysicsSystem::Update() nests its jobs and ProcessBodyPair() (mesh /
+# convex hull collision) needs tens of KB on top. An overflow shows up as
+# "RuntimeError: memory access out of bounds". Native threads get 8 MB or more.
+# INTERFACE so it lands on the final link of the app that uses the addon.
+if(EMSCRIPTEN)
+    target_link_options(${ADDON_NAME} INTERFACE -sSTACK_SIZE=1048576)
+endif()
